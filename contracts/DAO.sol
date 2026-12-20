@@ -10,14 +10,24 @@ contract DAO {
         uint256 voted;
     }
 
+    struct Transfer {
+        address from;
+        address to;
+        uint256 amount;
+        uint256 approved;
+        bool done;
+    }
+
     mapping(address => uint256) public votes;
     address[] private members;
     mapping(address => bool) private known;
     uint256 public totalVotes;
 
     Proposal[] private proposals;
+    Transfer[] public transfers;
     mapping(uint256 => mapping(address => uint256)) public weight;
     mapping(uint256 => mapping(address => bool)) public hasVoted;
+    mapping(uint256 => mapping(address => bool)) public hasApproved;
 
     modifier onlyMember() {
         require(votes[msg.sender] > 0, "not a member");
@@ -78,8 +88,36 @@ contract DAO {
     }
 
     function proposalCount() external view returns (uint256) { return proposals.length; }
-    
+    function transferCount() external view returns (uint256) { return transfers.length; }
     function getMembers() external view returns (address[] memory) { return members; }
+
+    function requestTransfer(address to, uint256 amount) external onlyMember {
+        require(to != address(0) && votes[to] == 0, "not a new member");
+        require(amount > 0 && amount <= votes[msg.sender], "bad amount");
+        transfers.push(Transfer(msg.sender, to, amount, 0, false));
+        approveTransfer(transfers.length - 1);
+    }
+
+    function approveTransfer(uint256 id) public onlyMember {
+        Transfer storage t = transfers[id];
+        require(!t.done, "done");
+        require(!hasApproved[id][msg.sender], "already approved");
+        hasApproved[id][msg.sender] = true;
+
+        uint256 approved;
+        for (uint256 i = 0; i < members.length; i++) {
+            if (hasApproved[id][members[i]]) approved += votes[members[i]];
+        }
+        t.approved = approved;
+
+        if (approved * 2 > totalVotes) {
+            require(votes[t.from] >= t.amount, "not enough votes");
+            t.done = true;
+            votes[t.from] -= t.amount;
+            votes[t.to] += t.amount;
+            if (!known[t.to]) _addMember(t.to);
+        }
+    }
 
     function _addMember(address a) private {
         known[a] = true;
