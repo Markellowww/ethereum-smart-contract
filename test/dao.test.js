@@ -45,8 +45,24 @@ describe("DAO", () => {
     await fails(dao.methods.vote(0, 0), a);
   });
 
-  it("Не пускает посторонних", async () => {
+  it("Передает голоса только при согласии более 50%", async () => {
+    await send(dao.methods.requestTransfer(d, 30), b);
     assert.strictEqual(await dao.methods.votes(d).call(), 0n);
+    await send(dao.methods.approveTransfer(0), c);
+    assert.strictEqual(await dao.methods.votes(d).call(), 0n);
+    await send(dao.methods.approveTransfer(0), a);
+    assert.strictEqual(await dao.methods.votes(d).call(), 30n);
+    assert.strictEqual(await dao.methods.votes(b).call(), 0n);
+  });
+
+  it("Не дает новому участнику голосовать в старом голосовании", async () => {
+    await newProposal();
+    await send(dao.methods.requestTransfer(d, 50), a);
+    await send(dao.methods.approveTransfer(0), b);
+    await fails(dao.methods.vote(0, 0), d);
+  });
+
+  it("Не пускает посторонних", async () => {
     await fails(dao.methods.createProposal("x", ["1", "2"], deadline), d);
-  })
+  });
 });
