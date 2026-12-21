@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Голосования DAO</title>
+</head>
+
+<body>
+  <h1>Голосования DAO</h1>
+  <button id="connect">Подключить MetaMask</button>
+  <p id="status"></p>
+  <div id="list"></div>
+
+  <section>
+    <h2>Новое голосование</h2>
+    <input id="title" placeholder="Вопрос">
+    <input id="options" placeholder="Варианты через запятую">
+    <label>Окончание <input id="deadline" type="datetime-local"></label>
+    <button id="create">Создать голосование</button>
+  </section>
+
+  <section>
+    <h2>Передача голосов</h2>
+    <input id="to" placeholder="Адрес нового участника">
+    <input id="amount" type="number" min="1" placeholder="Сколько голосов">
+    <button id="transfer">Предложить передачу</button>
+    <div id="transfers"></div>
+  </section>
+
+  <script src="https://cdn.jsdelivr.net/npm/web3@4.16.0/dist/web3.min.js"></script>
+  <script src="dao.js"></script>
+  <script>
+    let dao, me;
+
+    const $ = (id) => document.getElementById(id);
+
+    const el = (tag, text, parent) => {
+      const e = document.createElement(tag);
+      e.textContent = text;
+      parent.append(e);
+      return e;
+    };
+
+    async function send(method) {
+      try {
+        if (!dao) throw new Error("Сначала подключите MetaMask");
+        $("status").textContent = "Ждем подтверждения…";
+        const r = await method().send({ from: me });
+        $("status").textContent = "Готово: " + r.transactionHash;
+        await render();
+      } catch (e) {
+        $("status").textContent = "Не получилось: " + e.message;
+      }
+    }
+
+    async function render() {
+      const m = dao.methods;
+      $("status").textContent ||=
+        `${me}, голосов: ${await m.votes(me).call()} из ${await m.totalVotes().call()}`;
+
+      $("list").replaceChildren();
+      for (let i = 0; i < Number(await m.proposalCount().call()); i++) {
+        const p = await m.getProposal(i).call();
+        const box = el("article", "", $("list"));
+        el("h2", p.title, box);
+        el(
+          "p",
+          (p.finished ? "Завершено. " : "Идет до ") +
+            new Date(Number(p.deadline) * 1000).toLocaleString("ru"),
+          box
+        );
+
+        const sum = p.tally.reduce((x, y) => x + Number(y), 0);
+        p.options.forEach((name, j) => {
+          const share = sum ? Number(p.tally[j]) / sum : 0;
+          el("div", `${name}: ${p.tally[j]} (${(share * 100).toFixed(1)}%)`, box);
+          el("meter", "", box).value = share;
+          if (!p.finished) {
+            el("button", "Голосовать: " + name, box).onclick = () =>
+              send(() => m.vote(i, j));
+          }
+        });
+      }
+
+      $("transfers").replaceChildren();
+      for (let i = 0; i < Number(await m.transferCount().call()); i++) {
+        const t = await m.transfers(i).call();
+        const row = el(
+          "p",
+          `${t.amount} голосов: ${t.from} → ${t.to}. ${t.done ? "Выполнено" : "За: " + t.approved}`,
+          $("transfers")
+        );
+        if (!t.done) {
+          el("button", "Одобрить", row).onclick = () =>
+            send(() => m.approveTransfer(i));
+        }
+      }
+    }
+
+    $("connect").onclick = async () => {
+      try {
+        if (!window.ethereum) throw new Error("MetaMask не найден");
+        if (!window.DAO) throw new Error("Нет dao.js: сначала задеплойте контракт");
+
+        [me] = await ethereum.request({ method: "eth_requestAccounts" });
+        await ethereum.request({
+          method: "wallet_switchEthereumChain",
+          params: [{ chainId: "0xaa36a7" }]
+        });
+
+        const web3 = new Web3(ethereum);
+        me = web3.utils.toChecksumAddress(me);
+        dao = new web3.eth.Contract(DAO.abi, DAO.address);
+        $("status").textContent = "";
+        await render();
+        ethereum.on("accountsChanged", () => location.reload());
+      } catch (e) {
+        $("status").textContent = e.message;
+      }
+    };
+
+    $("create").onclick = () =>
+      send(() =>
+        dao.methods.createProposal(
+          $("title").value,
+          $("options").value.split(",").map((s) => s.trim()).filter(Boolean),
+          Math.floor(new Date($("deadline").value).getTime() / 1000)
+        )
+      );
+
+    $("transfer").onclick = () =>
+      send(() =>
+        dao.methods.requestTransfer($("to").value.trim(), $("amount").value)
+      );
+  </script>
+</body>
+
+</html>
