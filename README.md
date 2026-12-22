@@ -44,6 +44,21 @@ npx hardhat compile
 npx hardhat test
 ```
 
+### Deploy
+
+Create a `.env` file in the project root:
+
+```env
+PRIVATE_KEY=your_private_key
+RPC_URL=your_rpc_url
+```
+
+Pass the founders as `address:votes` pairs separated by spaces:
+
+```bash
+node scripts/deploy.js 0xAddress1:50 0xAddress2:30 0xAddress3:20
+```
+
 ### If errors occur
 ```bash
 npx hardhat clean
@@ -87,6 +102,21 @@ npm install
 ```bash
 npx hardhat compile
 npx hardhat test
+```
+
+### Деплой
+
+Создайте файл `.env` в корне проекта:
+
+```env
+PRIVATE_KEY=ваш_приватный_ключ
+RPC_URL=адрес_rpc_узла
+```
+
+Передайте учредителей парами `адрес:голоса` через пробел:
+
+```bash
+node scripts/deploy.js 0xАдрес1:50 0xАдрес2:30 0xАдрес3:20
 ```
 
 ### При возникновении ошибок
